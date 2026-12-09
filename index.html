@@ -1,1 +1,205 @@
 
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HSN FREE FIRE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#101820;color:white;font-family:Arial}
+#game{width:100vw;height:100vh;display:block}
+#ui{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
+.panel{background:#101820cc;padding:12px;border-radius:12px}
+#controls{position:fixed;bottom:25px;left:0;right:0;display:flex;justify-content:space-around}
+button{border:0;border-radius:14px;padding:15px;background:#e6a52c;color:#111;font-weight:bold;font-size:17px}
+#start{position:fixed;inset:0;background:#101820;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px}
+h1{color:#ffbd36;font-size:35px}
+</style>
+</head>
+<body>
+
+<div id="ui">
+<div class="panel">HSN FREE FIRE</div>
+<div class="panel">النقاط: <span id="score">0</span></div>
+</div>
+
+<div id="start">
+<h1>HSN FREE FIRE</h1>
+<p>3D Battle Arena</p>
+<button onclick="startGame()">START GAME</button>
+</div>
+
+<div id="controls">
+<button id="left">◀</button>
+<button id="forward">▲</button>
+<button id="right">▶</button>
+<button id="tag">⚡</button>
+</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+let scene,camera,renderer,player;
+let bots=[],shots=[],score=0;
+let keys={};
+let started=false;
+
+scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87b8c9);
+scene.fog=new THREE.Fog(0x87b8c9,25,90);
+
+camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,200);
+renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+document.body.prepend(renderer.domElement);
+renderer.domElement.id="game";
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x53634b,2));
+
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(10,20,10);
+scene.add(sun);
+
+const ground=new THREE.Mesh(
+new THREE.PlaneGeometry(150,150),
+new THREE.MeshStandardMaterial({color:0x668b51})
+);
+ground.rotation.x=-Math.PI/2;
+scene.add(ground);
+
+function building(x,z){
+let b=new THREE.Mesh(
+new THREE.BoxGeometry(5,4,5),
+new THREE.MeshStandardMaterial({color:0xc5a77b})
+);
+b.position.set(x,2,z);
+scene.add(b);
+}
+for(let i=0;i<18;i++){
+building(Math.random()*65-32,Math.random()*65-32);
+}
+
+function character(color){
+let g=new THREE.Group();
+let body=new THREE.Mesh(
+new THREE.CapsuleGeometry(.55,.9,4,8),
+new THREE.MeshStandardMaterial({color})
+);
+body.position.y=1;
+g.add(body);
+let head=new THREE.Mesh(
+new THREE.SphereGeometry(.32,12,12),
+new THREE.MeshStandardMaterial({color:0xffd0a0})
+);
+head.position.y=1.85;
+g.add(head);
+scene.add(g);
+return g;
+}
+
+player=character(0x267dff);
+
+for(let i=0;i<6;i++){
+let bot=character(0xe64c4c);
+bot.position.set(Math.random()*30-15,0,Math.random()*30-15);
+bots.push(bot);
+}
+
+let direction={x:0,z:0};
+
+function setMove(name,x,z){
+document.getElementById(name).ontouchstart=e=>{
+e.preventDefault();direction={x,z};
+};
+document.getElementById(name).ontouchend=()=>{
+direction={x:0,z:0};
+};
+}
+
+setMove("left",-1,0);
+setMove("right",1,0);
+setMove("forward",0,-1);
+
+document.getElementById("tag").onclick=()=>{
+if(!started)return;
+let shot=new THREE.Mesh(
+new THREE.SphereGeometry(.18,8,8),
+new THREE.MeshBasicMaterial({color:0xffff00})
+);
+shot.position.copy(player.position);
+shot.position.y=1;
+scene.add(shot);
+shots.push(shot);
+};
+
+window.onkeydown=e=>keys[e.key.toLowerCase()]=true;
+window.onkeyup=e=>keys[e.key.toLowerCase()]=false;
+
+function startGame(){
+started=true;
+document.getElementById("start").style.display="none";
+}
+
+function animate(){
+requestAnimationFrame(animate);
+
+if(started){
+let dx=direction.x;
+let dz=direction.z;
+
+if(keys.w||keys.arrowup)dz=-1;
+if(keys.s||keys.arrowdown)dz=1;
+if(keys.a||keys.arrowleft)dx=-1;
+if(keys.d||keys.arrowright)dx=1;
+
+player.position.x+=dx*.13;
+player.position.z+=dz*.13;
+
+camera.position.lerp(
+new THREE.Vector3(
+player.position.x,
+player.position.y+5,
+player.position.z+9
+),.08);
+camera.lookAt(player.position.x,1,player.position.z);
+
+bots.forEach(bot=>{
+let d=new THREE.Vector3().subVectors(player.position,bot.position);
+if(d.length()>3)bot.position.add(d.normalize().multiplyScalar(.025));
+});
+
+shots.forEach((s,i)=>{
+s.position.z-=.45;
+s.position.y+=.005;
+
+bots.forEach((b,j)=>{
+if(s.position.distanceTo(
+new THREE.Vector3(b.position.x,1,b.position.z)
+)<1){
+scene.remove(b);
+bots.splice(j,1);
+scene.remove(s);
+shots.splice(i,1);
+score+=10;
+document.getElementById("score").textContent=score;
+}
+});
+});
+}
+
+renderer.render(scene,camera);
+}
+
+animate();
+
+window.onresize=()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+};
+</script>
+</body>
+</html>
